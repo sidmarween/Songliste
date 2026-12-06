@@ -161,17 +161,29 @@ public class MainActivity extends Activity {
                         break;
                     }
                     if (hit == null && r.length() > 0) hit = r.getJSONObject(0);
-                    if (hit == null) { out.put("error", "nicht gefunden"); js("onCover", id, out); return; }
-                    String art = hit.optString("artworkUrl100").replace("100x100bb", "300x300bb");
+                    String art;
+                    if (hit != null) {
+                        art = hit.optString("artworkUrl100").replace("100x100bb", "300x300bb");
+                        out.put("genre", hit.optString("primaryGenreName"));
+                        String d = hit.optString("releaseDate");
+                        out.put("year", d.length() >= 4 ? d.substring(0, 4) : "");
+                    } else {
+                        // Ersatz: Album-Cover von Deezer
+                        JSONArray dz = new JSONObject(new String(get("https://api.deezer.com/search?limit=5&q=" + q),
+                                StandardCharsets.UTF_8)).optJSONArray("data");
+                        art = null;
+                        if (dz != null) for (int i = 0; i < dz.length() && art == null; i++) {
+                            JSONObject al = dz.getJSONObject(i).optJSONObject("album");
+                            if (al != null && al.optString("cover_medium").startsWith("https://")) art = al.optString("cover_medium");
+                        }
+                        if (art == null) { out.put("error", "nicht gefunden"); js("onCover", id, out); return; }
+                    }
                     byte[] img = get(art);
                     Bitmap bm = BitmapFactory.decodeByteArray(img, 0, img.length);
-                    Bitmap sc = Bitmap.createScaledBitmap(bm, 240, 240, true);
+                    Bitmap sc = Bitmap.createScaledBitmap(bm, 160, 160, true);
                     ByteArrayOutputStream jpg = new ByteArrayOutputStream();
                     sc.compress(Bitmap.CompressFormat.JPEG, 78, jpg);
                     out.put("cover", "data:image/jpeg;base64," + Base64.encodeToString(jpg.toByteArray(), Base64.NO_WRAP));
-                    out.put("genre", hit.optString("primaryGenreName"));
-                    String d = hit.optString("releaseDate");
-                    out.put("year", d.length() >= 4 ? d.substring(0, 4) : "");
                 } catch (Exception e) {
                     try { out.put("error", "offline"); } catch (Exception ignored) { }
                 }
