@@ -320,7 +320,7 @@ let view='list',editId=null,lastDel=null,pending=[];
 try{view=localStorage.getItem('songliste-view')||'list'}catch(e){}
 
 const ytLink=s=>/^https:\/\//.test(s.url)?s.url:'https://www.youtube.com/results?search_query='+encodeURIComponent(s.artist+' '+s.title);
-const spLink=s=>'https://open.spotify.com/search/'+encodeURIComponent(s.artist+' '+s.title);
+const spLink=s=>/^https:\/\/open\.spotify\.com\/track\//.test(s.link||'')?s.link:'https://open.spotify.com/search/'+encodeURIComponent(s.artist+' '+s.title);
 function hash(t){let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)}
 function cover(s){
   if(s.cover&&s.cover.startsWith('data:image/'))return `<div class="cov"><img src="${esc(s.cover)}" alt=""></div>`;
@@ -381,7 +381,7 @@ document.querySelectorAll('.dlg').forEach(d=>d.addEventListener('click',e=>{if(e
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 let newCover=null;
 function edit(id){
-  editId=id;newCover=null;const s=st.songs.find(x=>x.id===id)||{};
+  editId=id;newCover=null;shareLink='';const s=st.songs.find(x=>x.id===id)||{};
   $('#edH').textContent=id?'Song bearbeiten':'Song hinzufügen';
   $('#fT').value=s.title||'';$('#fA').value=s.artist||'';$('#fS').value=s.style||'';$('#fY').value=s.year||'';$('#fB').value=s.bpm||'';curStars=+s.stars||0;drawStars();$('#fNewList').value='';$('#fLists').innerHTML=allLists().map(n=>`<label><input type="checkbox" value="${esc(n)}"${(s.lists||[]).includes(n)?' checked':''}>${esc(n)}</label>`).join('');$('#fU').value=s.url||'';$('#fC').value='';
   $('#covHint').textContent=s.cover?'Eigenes Cover gesetzt – neues Bild wählen zum Ersetzen.':'Ohne Bild wird ein Cover aus Stil und Interpret gestaltet.';
@@ -397,7 +397,8 @@ $('#edForm').onsubmit=e=>{
   if(!/^https:\/\//.test(v.url))v.url='';
   v.stars=curStars;v.lists=[...document.querySelectorAll('#fLists input:checked')].map(i=>i.value);const nl=$('#fNewList').value.trim().slice(0,40);if(nl&&!v.lists.includes(nl))v.lists.push(nl);
   if(editId){const s=st.songs.find(x=>x.id===editId);Object.assign(s,v);if(newCover)s.cover=newCover}
-  else st.songs.push({id:'s'+Date.now().toString(36),...v,cover:newCover||'',added:Date.now()});
+  else st.songs.push({id:'s'+Date.now().toString(36),...v,link:shareLink||'',cover:newCover||'',added:Date.now()});
+  shareLink='';
   close();save();render();autoCovers();
 };
 $('#delBtn').onclick=()=>{const i=st.songs.findIndex(x=>x.id===editId);if(i<0)return;lastDel=st.songs.splice(i,1)[0];close();save();render();toast(`„${lastDel.title}“ gelöscht`,true)};
@@ -544,6 +545,23 @@ function stats(){const l=visible(),cnt=f=>{const c={};for(const s of l){const k=
   $('#statOut').innerHTML=`<p class="scope">${esc(scopeName())}</p><div class="kpi"><div><strong>${l.length}</strong>Songs</div><div><strong>${g.length}</strong>Genres</div><div><strong>${yrs.length?yrs[0]+'–'+yrs[yrs.length-1]:'–'}</strong>Zeitraum</div><div><strong>${rated}</strong>bewertet</div></div>`+
    '<h3>Genres</h3>'+bars(g)+(dec.length?'<h3>Jahrzehnte</h3>'+bars(dec):'')+(Object.keys(bpm).length?'<h3>Tempo (BPM)</h3>'+bars(order.filter(k=>bpm[k]).map(k=>[k,bpm[k]])):'<p class="hint">Noch keine BPM-Werte eingetragen.</p>')+(art.length?'<h3>Häufigste Interpreten</h3>'+bars(art):'')}
 $('#statBtn').onclick=()=>{stats();open('#statDlg')};
+
+/* Teilen aus YouTube, Spotify, SoundCloud */
+let shareLink='';
+window.onShared=(o)=>{const txt=String(o&&o.text||''),sub=String(o&&o.subject||'');const u=(txt.match(/https:\/\/\S+/)||[''])[0];
+  close();
+  if(!u||!window.Android||!Android.resolveShare){edit(null);const sp=split(sub||txt);$('#fT').value=sp.title;$('#fA').value=sp.artist;return}
+  const dup=st.songs.find(s=>s.url===u||s.link===u);if(dup){toast(`„${dup.title}“ ist schon in deiner Liste.`);return}
+  toast('Lade Song-Infos …');Android.resolveShare('share',u)};
+window.onResolved=(id,r)=>{r=r||{};let t=String(r.title||''),a=String(r.artist||'');
+  if(r.kind==='youtube'){const sp=ytFix(t,r.author);t=sp.title;a=sp.artist}
+  if(r.kind==='soundcloud'){const m=t.match(/^(.+?) by (.+)$/);if(m){t=m[1];a=m[2]}else{const sp=split(t);t=sp.title;a=sp.artist||String(r.author||'')}}
+  const yt=/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(r.yt||'')?r.yt:'';
+  const dup=st.songs.find(s=>(yt&&s.url===yt)||(s.title.toLowerCase()===t.toLowerCase()&&s.artist.toLowerCase()===a.toLowerCase()));
+  if(dup&&t){toast(`„${dup.title}“ ist schon in deiner Liste.`);return}
+  edit(null);$('#fT').value=t;$('#fA').value=a;$('#fU').value=yt;if(/^\d{4}$/.test(r.year||''))$('#fY').value=r.year;
+  shareLink=/^https:\/\//.test(r.link||'')?String(r.link):'';$('#edH').textContent='Geteilten Song hinzufügen';
+  if(r.error)toast('Keine Infos gefunden – bitte Titel und Interpret eintragen.')};
 
 /* Werkzeuge */
 ['#q','#fStyle','#sort','#fList','#fStar'].forEach(s=>$(s).addEventListener('input',render));

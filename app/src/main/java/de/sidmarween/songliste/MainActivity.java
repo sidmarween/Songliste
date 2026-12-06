@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> pickCallback;
     private String pendingSave;
+    private boolean pageReady = false;
+    private String pendingShare;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
 
@@ -60,6 +62,12 @@ public class MainActivity extends Activity {
                 catch (ActivityNotFoundException e) { toast("Keine App zum Öffnen gefunden"); }
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                pageReady = true;
+                deliverShare();
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -76,6 +84,43 @@ public class MainActivity extends Activity {
         });
         if (state != null) web.restoreState(state);
         else web.loadUrl("file:///android_asset/index.html");
+        takeShare(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        takeShare(intent);
+    }
+
+    /** Geteilten Text (Link von YouTube, Spotify, SoundCloud …) übernehmen. */
+    private void takeShare(Intent in) {
+        if (in == null || !Intent.ACTION_SEND.equals(in.getAction())) return;
+        String t = in.getStringExtra(Intent.EXTRA_TEXT);
+        String sub = in.getStringExtra(Intent.EXTRA_SUBJECT);
+        if (t == null && sub == null) return;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("text", t == null ? "" : t);
+            o.put("subject", sub == null ? "" : sub);
+            pendingShare = o.toString();
+        } catch (Exception ignored) { }
+        in.setAction(null);
+        deliverShare();
+    }
+
+    private void deliverShare() {
+        if (!pageReady || pendingShare == null) return;
+        String code = "window.onShared&&window.onShared(" + pendingShare + ")";
+        pendingShare = null;
+        ui.postDelayed(() -> web.evaluateJavascript(code, null), 300);
+    }
+
+    private static String meta(String html, String prop) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "<meta[^>]+(?:property|name)=\"" + prop + "\"[^>]+content=\"([^\"]*)\"").matcher(html);
+        return m.find() ? android.text.Html.fromHtml(m.group(1), 0).toString() : "";
     }
 
     @Override
@@ -205,6 +250,50 @@ public class MainActivity extends Activity {
                     try { out.put("error", "nicht verfügbar"); } catch (Exception ignored) { }
                 }
                 js("onYt", id, out);
+            });
+        }
+
+        @JavascriptInterface
+        public void resolveShare(String id, String url) {
+            pool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    Uri u = Uri.parse(url);
+                    String h = u.getHost() == null ? "" : u.getHost();
+                    out.put("link", url);
+                    if (h.contains("youtube.com") || h.contains("youtu.be")) {
+                        String v = h.contains("youtu.be") ? u.getLastPathSegment() : u.getQueryParameter("v");
+                        String w = "https://www.youtube.com/watch?v=" + v;
+                        JSONObject r = new JSONObject(new String(get("https://www.youtube.com/oembed?format=json&url="
+                                + URLEncoder.encode(w, "UTF-8")), StandardCharsets.UTF_8));
+                        out.put("kind", "youtube"); out.put("yt", w);
+                        out.put("title", r.optString("title")); out.put("author", r.optString("author_name"));
+                    } else if (h.contains("spotify")) {
+                        String html = new String(get(url), StandardCharsets.UTF_8);
+                        out.put("kind", "spotify");
+                        java.util.regex.Matcher m = java.util.regex.Pattern
+                                .compile("<title>(.+?) - (?:song|Song)(?: and lyrics)? by (.+?) \\| Spotify</title>").matcher(html);
+                        if (m.find()) {
+                            out.put("title", android.text.Html.fromHtml(m.group(1), 0).toString());
+                            out.put("artist", android.text.Html.fromHtml(m.group(2), 0).toString());
+                        } else {
+                            out.put("title", meta(html, "og:title"));
+                            String d = meta(html, "og:description");
+                            String[] p = d.split(" · ");
+                            if (p.length > 0) out.put("artist", p[0]);
+                        }
+                        String y = meta(html, "music:release_date");
+                        if (y.length() >= 4) out.put("year", y.substring(0, 4));
+                    } else if (h.contains("soundcloud")) {
+                        JSONObject r = new JSONObject(new String(get("https://soundcloud.com/oembed?format=json&url="
+                                + URLEncoder.encode(url, "UTF-8")), StandardCharsets.UTF_8));
+                        out.put("kind", "soundcloud");
+                        out.put("title", r.optString("title")); out.put("author", r.optString("author_name"));
+                    }
+                } catch (Exception e) {
+                    try { out.put("error", "offline"); } catch (Exception ignored) { }
+                }
+                js("onResolved", id, out);
             });
         }
 
