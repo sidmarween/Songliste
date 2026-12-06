@@ -58,6 +58,8 @@ button{cursor:pointer}
   <select id="sort" aria-label="Sortierung">
     <option value="new">Neueste zuerst</option><option value="title">Titel A–Z</option>
     <option value="artist">Interpret A–Z</option><option value="style">Stil</option>
+    <option value="year">Jahr: neueste zuerst</option><option value="yearAsc">Jahr: älteste zuerst</option>
+    <option value="bpm">BPM: langsam → schnell</option><option value="bpmDesc">BPM: schnell → langsam</option>
   </select>
   <div class="seg" role="group" aria-label="Ansicht">
     <button data-v="list" aria-pressed="true">Liste</button>
@@ -123,7 +125,7 @@ main{padding:16px max(5vw,16px) 60px;max-width:1240px;margin:0 auto}
 .box label{display:block;font-size:14px;font-weight:700;margin:12px 0 4px}
 .box input[type=text],.box input[type=url],.box textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);font-size:16px}
 .box textarea{min-height:130px;font:15px/1.4 Archivo,sans-serif}
-.row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
 .foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .foot .btn{background:var(--blue);color:#fff}
 .foot .gh{background:transparent;color:var(--ink)}
@@ -143,6 +145,7 @@ main{padding:16px max(5vw,16px) 60px;max-width:1240px;margin:0 auto}
   <div class="row2">
     <div><label for="fS">Stilrichtung</label><input type="text" id="fS" list="styles" autocomplete="off"></div>
     <div><label for="fY">Jahr</label><input type="text" id="fY" inputmode="numeric" autocomplete="off"></div>
+    <div><label for="fB">BPM</label><input type="text" id="fB" inputmode="numeric" autocomplete="off"></div>
   </div>
   <datalist id="styles"></datalist>
   <label for="fU">YouTube-Link (optional)</label><input type="url" id="fU" placeholder="Leer lassen = YouTube-Suche">
@@ -217,6 +220,12 @@ function visible(){
   if(so==='new')l.sort((a,b)=>b.added-a.added);
   if(so==='title')l.sort((a,b)=>c(a.title,b.title));
   if(so==='artist')l.sort((a,b)=>c(a.artist,b.artist)||c(a.title,b.title));
+  const num=(v)=>{const n=parseFloat(v);return isFinite(n)&&n>0?n:null};
+  const byNum=(f,dir)=>(a,b)=>{const x=num(a[f]),y=num(b[f]);if(x===null&&y===null)return c(a.artist,b.artist);if(x===null)return 1;if(y===null)return -1;return dir*(x-y)||c(a.artist,b.artist)};
+  if(so==='year')l.sort(byNum('year',-1));
+  if(so==='yearAsc')l.sort(byNum('year',1));
+  if(so==='bpm')l.sort(byNum('bpm',1));
+  if(so==='bpmDesc')l.sort(byNum('bpm',-1));
   if(so==='style')l.sort((a,b)=>c(a.style||'~',b.style||'~')||c(a.artist,b.artist));
   return l;
 }
@@ -235,7 +244,7 @@ function render(){
   if(!n){o.className='';o.innerHTML='<div class="empty"><b>Deine Liste ist leer</b>Füge Songs einzeln hinzu oder importiere deinen Facebook-Export.</div>';return}
   if(!l.length){o.className='';o.innerHTML='<div class="empty"><b>Nichts gefunden</b>Andere Suche oder anderer Stil?</div>';return}
   o.className=view;
-  if(view==='list')o.innerHTML=l.map(s=>`<div class="row">${cover(s)}<div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}${s.year?' · '+esc(s.year):''}</div></div>${acts(s)}</div>`).join('');
+  if(view==='list')o.innerHTML=l.map(s=>`<div class="row">${cover(s)}<div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}${s.year?' · '+esc(s.year):''}${s.bpm?' · '+esc(Math.round(s.bpm))+' BPM':''}</div></div>${acts(s)}</div>`).join('');
   if(view==='grid')o.innerHTML=l.map(s=>`<div class="card"><a href="${esc(ytLink(s))}" aria-label="${esc(s.title)} auf YouTube">${cover(s)}</a><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div>${acts(s)}</div>`).join('');
   if(view==='text')o.innerHTML=l.map(s=>`<div class="ln"><a href="${esc(ytLink(s))}"><span class="t">${esc(s.title)}</span> <span class="a">– ${esc(s.artist)}</span></a><button class="ed" data-ed="${esc(s.id)}" aria-label="Bearbeiten">✎</button></div>`).join('');
 }
@@ -259,7 +268,7 @@ let newCover=null;
 function edit(id){
   editId=id;newCover=null;const s=st.songs.find(x=>x.id===id)||{};
   $('#edH').textContent=id?'Song bearbeiten':'Song hinzufügen';
-  $('#fT').value=s.title||'';$('#fA').value=s.artist||'';$('#fS').value=s.style||'';$('#fY').value=s.year||'';$('#fU').value=s.url||'';$('#fC').value='';
+  $('#fT').value=s.title||'';$('#fA').value=s.artist||'';$('#fS').value=s.style||'';$('#fY').value=s.year||'';$('#fB').value=s.bpm||'';$('#fU').value=s.url||'';$('#fC').value='';
   $('#covHint').textContent=s.cover?'Eigenes Cover gesetzt – neues Bild wählen zum Ersetzen.':'Ohne Bild wird ein Cover aus Stil und Interpret gestaltet.';
   $('#reCov').hidden=!(id&&window.Android);
   $('#delBtn').hidden=!id;open('#edDlg');setTimeout(()=>$('#fT').focus(),50);
@@ -269,7 +278,7 @@ $('#out').addEventListener('click',e=>{const b=e.target.closest('[data-ed]');if(
 $('#fC').onchange=()=>{const f=$('#fC').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=240;const k=Math.min(img.width,img.height),x=c.getContext('2d');x.drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,240,240);newCover=c.toDataURL('image/jpeg',.78);$('#covHint').textContent='Neues Cover bereit.';URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
 $('#edForm').onsubmit=e=>{
   e.preventDefault();
-  const v={title:$('#fT').value.trim(),artist:$('#fA').value.trim(),style:$('#fS').value.trim(),year:$('#fY').value.trim(),url:$('#fU').value.trim()};
+  const v={title:$('#fT').value.trim(),artist:$('#fA').value.trim(),style:$('#fS').value.trim(),year:$('#fY').value.trim(),bpm:($('#fB').value.match(/\d{2,3}(?:[.,]\d)?/)||[''])[0].replace(',','.'),url:$('#fU').value.trim()};
   if(!/^https:\/\//.test(v.url))v.url='';
   if(editId){const s=st.songs.find(x=>x.id===editId);Object.assign(s,v);if(newCover)s.cover=newCover}
   else st.songs.push({id:'s'+Date.now().toString(36),...v,cover:newCover||'',added:Date.now()});
@@ -339,7 +348,7 @@ $('#impPrev').addEventListener('click',e=>{if(e.target.id!=='impGo')return;
 
 /* Export */
 const q=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
-const csv=()=>'Title,Artist,Album,Genre,Year,YouTube\n'+visible().map(s=>[s.title,s.artist,'',s.style,s.year,ytLink(s)].map(q).join(',')).join('\n');
+const csv=()=>'Title,Artist,Album,Genre,Year,YouTube,BPM\n'+visible().map(s=>[s.title,s.artist,'',s.style,s.year,ytLink(s),s.bpm].map(q).join(',')).join('\n');
 const txt=()=>visible().map(s=>s.artist+' - '+s.title).join('\n');
 const msg=t=>$('#expMsg').textContent=t;
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('Kopieren nicht erlaubt – bitte die Datei herunterladen.')}}
@@ -364,7 +373,7 @@ window.onYtFind=(id,r)=>{const s=st.songs.find(x=>x.id===id);if(s&&!s.url&&r&&/^
 function autoCovers(){want(st.songs.filter(s=>!s.cover&&!s.noCover).map(s=>s.id))}
 $('#covBtn').onclick=()=>want(st.songs.filter(s=>!s.cover).map(s=>s.id));
 $('#reCov').onclick=()=>{const s=st.songs.find(x=>x.id===editId);if(!s)return;s.cover='';close();want([s.id])};
-function restore(j){const have=new Set(st.songs.map(s=>s.id));let n=0;for(const s of j.songs||[])if(s&&s.id&&s.title&&!have.has(s.id)){st.songs.push({id:String(s.id),title:String(s.title),artist:String(s.artist||''),style:String(s.style||''),year:String(s.year||''),url:/^https:\/\//.test(s.url||'')?s.url:'',cover:/^data:image\//.test(s.cover||'')?s.cover:'',added:+s.added||Date.now()});n++}
+function restore(j){const have=new Set(st.songs.map(s=>s.id));let n=0;for(const s of j.songs||[])if(s&&s.id&&s.title&&!have.has(s.id)){st.songs.push({id:String(s.id),title:String(s.title),artist:String(s.artist||''),style:String(s.style||''),year:String(s.year||''),bpm:String(s.bpm||''),url:/^https:\/\//.test(s.url||'')?s.url:'',cover:/^data:image\//.test(s.cover||'')?s.cover:'',added:+s.added||Date.now()});n++}
   close();save();render();toast(`${n} Songs aus der Sicherung übernommen.`)}
 window.onBack=()=>{const o=document.querySelector('.dlg.on');if(o){close();return true}return false};
 $('#ver').textContent=window.Android?'Version '+Android.version()+' · ':'';
