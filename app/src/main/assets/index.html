@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head data-k>
+<meta charset="utf-8" data-k>
+<meta name="viewport" content="width=device-width,initial-scale=1" data-k>
+<title data-k>Meine Songliste</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin data-k>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;700&display=swap" rel="stylesheet" data-k>
+<style data-k>
+/* VOICE: persönlich, plattenladen-locker, aber aufgeräumt
+   IDEA: eine Plattenkiste – jeder Song ist eine Hülle, die man durchblättert
+   PICTURE: die Liste selbst; Cover-Hüllen mit herausragender Platte
+   COLOUR: Kobaltblau als Band, weiß, Pink als Akzent
+   TYPE/LAYOUT: Archivo Black Titel, Archivo Text; Werkzeugleiste oben, Liste darunter */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1220);--ink:light-dark(#121420,#eef0f8);--mut:light-dark(#5d6275,#9aa1b8);--line:light-dark(#e3e5ee,#262c42);--card:light-dark(#f5f6fb,#161b2e);--blue:#1d3fbb;--pink:#ff4f8b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-k>
+<style data-k>
+.top{background:var(--blue);color:#fff;padding:22px max(5vw,16px) 18px}
+.top h1{font:400 clamp(30px,6vw,46px)/1.05 "Archivo Black",sans-serif;margin:0}
+.top p{margin:6px 0 0;opacity:.85;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:999px;border:0;background:#fff;color:var(--blue);font-weight:700}
+.btn.pk{background:var(--pink);color:#fff}
+.btn.gh{background:transparent;color:inherit;border:2px solid currentColor}
+</style>
+<header class="top" data-k>
+  <h1>Meine Songliste</h1>
+  <p id="count">Noch leer</p>
+  <div class="bar">
+    <button class="btn pk" id="addBtn">+ Song</button>
+    <button class="btn" id="impBtn">Importieren</button>
+    <button class="btn gh" id="expBtn">Export für Spotify</button>
+    <button class="btn gh" id="covBtn" hidden>Cover holen</button>
+  </div>
+</header>
+
+<style data-k>
+.tools{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(5vw,16px);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input[type=search]{flex:1 1 200px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--card)}
+.tools select{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--card)}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-height:44px;padding:0 14px;border:0;background:var(--card)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+@media(max-width:600px){.tools{position:static}}
+</style>
+<nav class="tools" data-k>
+  <input type="search" id="q" placeholder="Titel, Interpret oder Stil suchen" aria-label="Suche">
+  <select id="fStyle" aria-label="Stil filtern"><option value="">Alle Stile</option></select>
+  <select id="sort" aria-label="Sortierung">
+    <option value="new">Neueste zuerst</option><option value="title">Titel A–Z</option>
+    <option value="artist">Interpret A–Z</option><option value="style">Stil</option>
+  </select>
+  <div class="seg" role="group" aria-label="Ansicht">
+    <button data-v="list" aria-pressed="true">Liste</button>
+    <button data-v="grid" aria-pressed="false">Cover</button>
+    <button data-v="text" aria-pressed="false">Titel</button>
+  </div>
+</nav>
+
+<style data-k>
+main{padding:16px max(5vw,16px) 60px;max-width:1240px;margin:0 auto}
+.cov{aspect-ratio:1;border-radius:8px;overflow:hidden;position:relative;background:#222;flex:none}
+.cov svg,.cov img{width:100%;height:100%;display:block;object-fit:cover}
+.yt{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;background:#e62117;color:#fff;font-weight:700;text-decoration:none;font-size:14px;white-space:nowrap}
+.sp{background:#1db954}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:500;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.ed{min-height:40px;min-width:40px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--mut)}
+/* Liste */
+.list .row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.list .row .cov{width:64px}
+.t{font-weight:700;font-size:17px;line-height:1.25}
+.a{color:var(--mut)}
+.acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:600px){.list .row{grid-template-columns:56px minmax(0,1fr)}.list .row .cov{width:56px}.list .acts{grid-column:2;justify-content:flex-start}}
+/* Cover */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px 16px}
+.grid .card .cov{width:100%;box-shadow:0 8px 20px rgba(0,0,0,.18);transition:transform .2s}
+.grid .card:hover .cov{transform:translateY(-3px) rotate(-1deg)}
+.grid .card .t{margin-top:10px;font-size:16px}
+.grid .card .acts{justify-content:flex-start;margin-top:8px}
+@media(max-width:400px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Titel */
+.text{columns:2 320px;column-gap:40px}
+.text .ln{break-inside:avoid;padding:7px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+.text .ln a{color:inherit;text-decoration:none;flex:1}
+.text .ln a:hover .t{color:var(--pink)}
+.text .ln .t{font-size:16px}
+.empty{padding:50px 0;text-align:center;color:var(--mut);max-width:520px;margin:0 auto}
+.empty b{display:block;font:400 26px/1.1 "Archivo Black",sans-serif;color:var(--ink);margin-bottom:8px}
+.demo{font-size:13px;color:var(--mut);margin:0 0 10px}
+</style>
+<main data-k>
+  <p class="demo" id="coverNote" hidden></p>
+  <div id="out"></div>
+</main>
+
+<style data-k>
+.dlg{position:fixed;inset:0;z-index:20;background:rgba(10,12,25,.55);display:none;align-items:flex-end;justify-content:center;padding:0}
+.dlg.on{display:flex}
+.box{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:22px}
+@media(min-width:601px){.dlg{align-items:center;padding:20px}.box{border-radius:20px}}
+.box h2{font:400 24px/1.1 "Archivo Black",sans-serif;margin:0 0 14px}
+.box label{display:block;font-size:14px;font-weight:700;margin:12px 0 4px}
+.box input[type=text],.box input[type=url],.box textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);font-size:16px}
+.box textarea{min-height:130px;font:15px/1.4 Archivo,sans-serif}
+.row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.foot .btn{background:var(--blue);color:#fff}
+.foot .gh{background:transparent;color:var(--ink)}
+.foot .del{margin-left:auto;background:transparent;color:#d33;border:2px solid #d33}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.prev{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:10px}
+.prev label{display:flex;gap:10px;align-items:center;font-weight:400;margin:0;padding:8px 10px;border-bottom:1px solid var(--line)}
+.prev input{width:20px;height:20px;flex:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:30;display:none;gap:12px;align-items:center;max-width:92vw}
+.toast.on{display:flex}
+.toast button{background:none;border:0;color:var(--pink);font-weight:700;min-height:36px}
+</style>
+<div class="dlg" id="edDlg" data-k><form class="box" id="edForm">
+  <h2 id="edH">Song hinzufügen</h2>
+  <label for="fT">Titel</label><input type="text" id="fT" required autocomplete="off">
+  <label for="fA">Interpret</label><input type="text" id="fA" required autocomplete="off">
+  <div class="row2">
+    <div><label for="fS">Stilrichtung</label><input type="text" id="fS" list="styles" autocomplete="off"></div>
+    <div><label for="fY">Jahr</label><input type="text" id="fY" inputmode="numeric" autocomplete="off"></div>
+  </div>
+  <datalist id="styles"></datalist>
+  <label for="fU">YouTube-Link (optional)</label><input type="url" id="fU" placeholder="Leer lassen = YouTube-Suche">
+  <label for="fC">Eigenes Cover (optional)</label><input type="file" id="fC" accept="image/*">
+  <p class="hint" id="covHint"></p>
+  <button type="button" id="reCov" style="min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:none" hidden>Cover neu suchen</button>
+  <div class="foot">
+    <button class="btn" type="submit">Speichern</button>
+    <button class="btn gh" type="button" data-close>Abbrechen</button>
+    <button class="btn del" type="button" id="delBtn">Löschen</button>
+  </div>
+</form></div>
+
+<div class="dlg" id="impDlg" data-k><div class="box">
+  <h2>Songs importieren</h2>
+  <p class="hint">Facebook: unter <b>Einstellungen › Deine Informationen herunterladen</b> deine Beiträge als <b>JSON</b> (oder HTML) anfordern. Die Datei <i>your_posts_1.json</i> hier auswählen – YouTube-, Spotify- und SoundCloud-Links werden herausgesucht.</p>
+  <label for="impFile">Facebook-Export oder CSV-Datei</label>
+  <input type="file" id="impFile">
+  <p class="hint">Auch eine Songliste-Sicherung oder die CSV aus der Web-Version wird hier eingelesen.</p>
+  <label for="impTxt">Oder Text einfügen – eine Zeile pro Song: <i>Interpret - Titel</i></label>
+  <textarea id="impTxt" placeholder="Depeche Mode - Enjoy the Silence&#10;Queen - Bohemian Rhapsody"></textarea>
+  <div class="foot"><button class="btn" type="button" id="impParse">Vorschau</button><button class="btn gh" type="button" data-close>Schließen</button></div>
+  <div id="impPrev"></div>
+</div></div>
+
+<div class="dlg" id="expDlg" data-k><div class="box">
+  <h2>Export für Spotify</h2>
+  <p class="hint">Spotify selbst nimmt keine Dateien an. Lade die CSV-Datei bei <b>TuneMyMusic</b> oder <b>Soundiiz</b> hoch (Quelle „Datei“, Ziel „Spotify“) – dort wird daraus eine Spotify-Playlist. Exportiert wird die aktuell gefilterte Liste.</p>
+  <div class="foot">
+    <button class="btn" type="button" id="dlCsv">CSV speichern</button>
+    <button class="btn gh" type="button" id="cpTxt">Als Text teilen</button>
+  </div>
+  <p class="hint" id="expMsg"></p>
+  <p class="hint"><a href="https://www.tunemymusic.com/de/transfer" style="color:var(--pink)">tunemymusic.com</a> · <a href="https://soundiiz.com" style="color:var(--pink)">soundiiz.com</a></p>
+  <h2 style="margin-top:24px">Sicherung</h2>
+  <p class="hint">Komplette Liste inklusive Cover als Datei sichern. Zurückholen über „Importieren“.</p>
+  <div class="foot"><button class="btn" type="button" id="bkBtn">Sicherung speichern</button><button class="btn gh" type="button" data-close>Schließen</button></div>
+</div></div>
+
+<footer style="text-align:center;color:var(--mut);font-size:13px;padding:10px 0 30px" data-k><span id="ver"></span>© marween</footer>
+<div class="toast" id="toast" role="status" data-k><span id="toastT"></span><button id="toastU" type="button">Rückgängig</button></div>
+
+<script type="application/json" id="data" data-k>{"updated":0,"songs":[]}</script>
+
+<script data-k>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BASE_STYLES=['Rock','Pop','Metal','Hard Rock','Punk','Grunge','Indie','Alternative','Synthpop','New Wave','Elektronisch','Techno','House','Hip-Hop','Rap','R&B','Soul','Funk','Disco','Reggae','Jazz','Blues','Country','Folk','Schlager','Klassik','Soundtrack'];
+let st={updated:0,songs:[]};
+try{st=JSON.parse($('#data').textContent)}catch(e){}
+try{const l=JSON.parse(localStorage.getItem('songliste')||'null');if(l&&l.updated>st.updated)st=l}catch(e){}
+let view='list',editId=null,lastDel=null,pending=[];
+try{view=localStorage.getItem('songliste-view')||'list'}catch(e){}
+
+const ytLink=s=>/^https:\/\//.test(s.url)?s.url:'https://www.youtube.com/results?search_query='+encodeURIComponent(s.artist+' '+s.title);
+const spLink=s=>'https://open.spotify.com/search/'+encodeURIComponent(s.artist+' '+s.title);
+function hash(t){let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)}
+function cover(s){
+  if(s.cover&&s.cover.startsWith('data:image/'))return `<div class="cov"><img src="${esc(s.cover)}" alt=""></div>`;
+  const h=hash(s.style||s.artist)%360,h2=(h+40)%360,ini=esc((s.artist||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase());
+  return `<div class="cov"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="g${s.id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 70% 52%)"/><stop offset="1" stop-color="hsl(${h2} 75% 30%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#g${s.id})"/><circle cx="78" cy="78" r="44" fill="#111" opacity=".9"/><circle cx="78" cy="78" r="36" fill="none" stroke="#333" stroke-width="1"/><circle cx="78" cy="78" r="28" fill="none" stroke="#2a2a2a" stroke-width="1"/><circle cx="78" cy="78" r="13" fill="hsl(${h} 80% 62%)"/><circle cx="78" cy="78" r="2" fill="#111"/><text x="9" y="34" font-family="Archivo Black,sans-serif" font-size="24" fill="#fff">${ini}</text></svg></div>`;
+}
+function visible(){
+  const q=$('#q').value.trim().toLowerCase(),f=$('#fStyle').value,so=$('#sort').value;
+  let l=st.songs.filter(s=>(!f||s.style===f)&&(!q||(s.title+' '+s.artist+' '+s.style).toLowerCase().includes(q)));
+  const c=(a,b)=>a.localeCompare(b,'de',{sensitivity:'base'});
+  if(so==='new')l.sort((a,b)=>b.added-a.added);
+  if(so==='title')l.sort((a,b)=>c(a.title,b.title));
+  if(so==='artist')l.sort((a,b)=>c(a.artist,b.artist)||c(a.title,b.title));
+  if(so==='style')l.sort((a,b)=>c(a.style||'~',b.style||'~')||c(a.artist,b.artist));
+  return l;
+}
+const acts=s=>`<div class="acts">${s.style?`<span class="tag">${esc(s.style)}</span>`:''}<a class="yt" href="${esc(ytLink(s))}">▶ YouTube</a><a class="yt sp" href="${esc(spLink(s))}" aria-label="Bei Spotify suchen">Spotify</a><button class="ed" data-ed="${esc(s.id)}" aria-label="Bearbeiten">✎</button></div>`;
+function render(){
+  const styles=[...new Set(st.songs.map(s=>s.style).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de'));
+  const cur=$('#fStyle').value;
+  $('#fStyle').innerHTML='<option value="">Alle Stile</option>'+styles.map(s=>`<option${s===cur?' selected':''}>${esc(s)}</option>`).join('');
+  $('#styles').innerHTML=[...new Set([...styles,...BASE_STYLES])].map(s=>`<option value="${esc(s)}">`).join('');
+  const n=st.songs.length;
+  $('#count').textContent=n?`${n} ${n===1?'Song':'Songs'} · ${styles.length} ${styles.length===1?'Stilrichtung':'Stilrichtungen'}`:'Noch leer';
+  const miss=st.songs.filter(s=>!s.cover).length;$('#covBtn').hidden=!window.Android||!miss;$('#covBtn').textContent=`Cover holen (${miss})`;
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+  const l=visible(),o=$('#out');
+  if(!n){o.className='';o.innerHTML='<div class="empty"><b>Deine Liste ist leer</b>Füge Songs einzeln hinzu oder importiere deinen Facebook-Export.</div>';return}
+  if(!l.length){o.className='';o.innerHTML='<div class="empty"><b>Nichts gefunden</b>Andere Suche oder anderer Stil?</div>';return}
+  o.className=view;
+  if(view==='list')o.innerHTML=l.map(s=>`<div class="row">${cover(s)}<div><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}${s.year?' · '+esc(s.year):''}</div></div>${acts(s)}</div>`).join('');
+  if(view==='grid')o.innerHTML=l.map(s=>`<div class="card"><a href="${esc(ytLink(s))}" aria-label="${esc(s.title)} auf YouTube">${cover(s)}</a><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div>${acts(s)}</div>`).join('');
+  if(view==='text')o.innerHTML=l.map(s=>`<div class="ln"><a href="${esc(ytLink(s))}"><span class="t">${esc(s.title)}</span> <span class="a">– ${esc(s.artist)}</span></a><button class="ed" data-ed="${esc(s.id)}" aria-label="Bearbeiten">✎</button></div>`).join('');
+}
+
+/* Speichern */
+function save(){
+  st.updated=Date.now();
+  try{localStorage.setItem('songliste',JSON.stringify(st))}catch(e){}
+}
+
+/* Toast */
+function toast(t,undo){$('#toastT').textContent=t;$('#toastU').hidden=!undo;$('#toast').classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').classList.remove('on'),5000)}
+$('#toastU').onclick=()=>{if(lastDel){st.songs.push(lastDel);lastDel=null;save();render()}$('#toast').classList.remove('on')};
+
+/* Dialoge */
+const open=id=>$(id).classList.add('on'),close=()=>document.querySelectorAll('.dlg').forEach(d=>d.classList.remove('on'));
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
+document.querySelectorAll('.dlg').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)close()}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+let newCover=null;
+function edit(id){
+  editId=id;newCover=null;const s=st.songs.find(x=>x.id===id)||{};
+  $('#edH').textContent=id?'Song bearbeiten':'Song hinzufügen';
+  $('#fT').value=s.title||'';$('#fA').value=s.artist||'';$('#fS').value=s.style||'';$('#fY').value=s.year||'';$('#fU').value=s.url||'';$('#fC').value='';
+  $('#covHint').textContent=s.cover?'Eigenes Cover gesetzt – neues Bild wählen zum Ersetzen.':'Ohne Bild wird ein Cover aus Stil und Interpret gestaltet.';
+  $('#reCov').hidden=!(id&&window.Android);
+  $('#delBtn').hidden=!id;open('#edDlg');setTimeout(()=>$('#fT').focus(),50);
+}
+$('#addBtn').onclick=()=>edit(null);
+$('#out').addEventListener('click',e=>{const b=e.target.closest('[data-ed]');if(b)edit(b.dataset.ed)});
+$('#fC').onchange=()=>{const f=$('#fC').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=240;const k=Math.min(img.width,img.height),x=c.getContext('2d');x.drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,240,240);newCover=c.toDataURL('image/jpeg',.78);$('#covHint').textContent='Neues Cover bereit.';URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
+$('#edForm').onsubmit=e=>{
+  e.preventDefault();
+  const v={title:$('#fT').value.trim(),artist:$('#fA').value.trim(),style:$('#fS').value.trim(),year:$('#fY').value.trim(),url:$('#fU').value.trim()};
+  if(!/^https:\/\//.test(v.url))v.url='';
+  if(editId){const s=st.songs.find(x=>x.id===editId);Object.assign(s,v);if(newCover)s.cover=newCover}
+  else st.songs.push({id:'s'+Date.now().toString(36),...v,cover:newCover||'',added:Date.now()});
+  close();save();render();autoCovers();
+};
+$('#delBtn').onclick=()=>{const i=st.songs.findIndex(x=>x.id===editId);if(i<0)return;lastDel=st.songs.splice(i,1)[0];close();save();render();toast(`„${lastDel.title}“ gelöscht`,true)};
+
+/* Import */
+function fixFb(s){try{return decodeURIComponent(escape(s))}catch(e){return s}}
+function unwrap(u){try{const x=new URL(u);if(/facebook\.com$/.test(x.hostname)&&x.searchParams.get('u'))return x.searchParams.get('u')}catch(e){}return u}
+const MUSIC=/(youtube\.com\/watch|youtu\.be\/|music\.youtube\.com|open\.spotify\.com\/track|soundcloud\.com\/)/i;
+function clean(t){return t.replace(/\s*[\(\[][^\)\]]*(official|video|lyric|audio|hd|hq|remaster|clip|4k|mv)[^\)\]]*[\)\]]/gi,'').replace(/\s*[-|]\s*YouTube$/i,'').replace(/\s+/g,' ').trim()}
+function split(t){t=clean(t);const m=t.match(/^(.+?)\s+[-–—]\s+(.+)$/);return m?{artist:m[1].trim(),title:m[2].replace(/^["“„]|["”“]$/g,'').trim()}:{artist:'',title:t}}
+function fromJson(j){
+  const out=[];
+  const posts=Array.isArray(j)?j:(j.status_updates_v2||j.posts||j.data||[j]);
+  for(const p of [].concat(posts)){
+    const urls=[],names=[];let text='';
+    (function walk(o,k){if(o==null)return;if(typeof o==='string'){const s=fixFb(o);if(/^https?:\/\//.test(s)){const u=unwrap(s);if(MUSIC.test(u))urls.push(u)}else if(k==='name'||k==='title')names.push(s);else if(k==='post')text=s;return}
+      if(typeof o==='object')for(const [kk,v] of Object.entries(o))walk(v,kk)})(p,'');
+    if(!urls.length)continue;
+    const nm=names.find(n=>/[-–—]/.test(n))||names.find(n=>!/hat .* geteilt|shared|teilt/i.test(n))||text.split('\n')[0]||'';
+    const sp=split(nm.slice(0,160));
+    out.push(sp.title?{...sp,url:urls[0]}:{artist:'',title:'',url:urls[0]});
+  }
+  return out;
+}
+function fromHtml(h){
+  const d=new DOMParser().parseFromString(h,'text/html'),out=[];
+  for(const a of d.querySelectorAll('a[href]')){const u=unwrap(a.href);if(!MUSIC.test(u))continue;const sp=split((a.textContent||'').trim());if(sp.title&&!/^https?:/.test(sp.title))out.push({...sp,url:u})}
+  return out;
+}
+function fromText(t){
+  const lines=t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean),out=[];
+  const csv=/[,;]/.test(lines[0]||'')&&/title|titel/i.test(lines[0]);
+  if(csv){const sep=lines[0].includes(';')?';':',',hd=lines[0].toLowerCase().split(sep).map(x=>x.replace(/"/g,'').trim());const ti=hd.findIndex(h=>/title|titel/.test(h)),ai=hd.findIndex(h=>/artist|interpret/.test(h)),gi=hd.findIndex(h=>/genre|stil/.test(h)),yi=hd.findIndex(h=>/year|jahr/.test(h)),ui=hd.findIndex(h=>/youtube|url|link/.test(h));
+    for(const l of lines.slice(1)){const c=[];let cur='',qt=false;for(let i=0;i<l.length;i++){const ch=l[i];if(qt){if(ch=='"'&&l[i+1]=='"'){cur+='"';i++}else if(ch=='"')qt=false;else cur+=ch}else if(ch=='"')qt=true;else if(ch==sep){c.push(cur);cur=''}else cur+=ch}c.push(cur);if(c[ti])out.push({title:c[ti].trim(),artist:(c[ai]||'').trim(),style:gi>=0?(c[gi]||'').trim():'',year:yi>=0?(c[yi]||'').trim():'',url:ui>=0&&/^https:\/\/(www\.youtube\.com\/watch|youtu\.be\/)/.test(c[ui]||'')?c[ui].trim():''})}
+    return out}
+  for(const l of lines){const u=(l.match(/https:\/\/\S+/)||[''])[0];const sp=split(l.replace(u,'').trim());if(sp.title)out.push({...sp,url:MUSIC.test(u)?u:''})}
+  return out;
+}
+function ytFix(t,author){const sp=split(t);if(!sp.artist){sp.artist=String(author||'').replace(/\s*-\s*Topic$/i,'').replace(/VEVO$/i,'').trim()}return sp}
+function preview(list){
+  const open=list.filter(s=>!s.title);
+  if(open.length&&window.Android){let left=open.length;const done=()=>{if(--left>0){$('#impPrev').innerHTML=`<p class="hint">Lade Titel von YouTube … noch ${left}</p>`;return}
+      preview(list.filter(s=>s.title))};
+    $('#impPrev').innerHTML=`<p class="hint">Lade Titel von YouTube … noch ${left}</p>`;
+    window.onYt=(i,r)=>{const s=open[+i];if(s&&r&&r.title){Object.assign(s,ytFix(String(r.title),r.author))}done()};
+    open.forEach((s,i)=>Android.ytInfo(String(i),s.url));return}
+  list=list.filter(s=>s.title);
+  const key=s=>(s.artist+'|'+s.title).toLowerCase();
+  const have=new Set(st.songs.map(key)),seen=new Set();
+  pending=list.filter(s=>{const k=key(s);if(have.has(k)||seen.has(k))return false;seen.add(k);return true});
+  const dup=list.length-pending.length;
+  if(!pending.length){$('#impPrev').innerHTML=`<p class="hint">Keine neuen Songs gefunden${dup?` (${dup} schon in der Liste)`:''}.</p>`;return}
+  $('#impPrev').innerHTML=`<p class="hint">${pending.length} gefunden${dup?`, ${dup} doppelte ausgelassen`:''}. Haken entfernen, was kein Song ist:</p><div class="prev">${pending.map((s,i)=>`<label><input type="checkbox" data-i="${i}" checked><span><b>${esc(s.title)}</b><br><span class="a">${esc(s.artist||'Interpret fehlt')}</span></span></label>`).join('')}</div><div class="foot"><button class="btn" type="button" id="impGo">Ausgewählte übernehmen</button></div>`;
+}
+$('#impBtn').onclick=()=>{$('#impPrev').innerHTML='';open('#impDlg')};
+$('#impParse').onclick=()=>preview(fromText($('#impTxt').value));
+$('#impFile').onchange=async()=>{const f=$('#impFile').files[0];if(!f)return;const t=await f.text();let l=[];
+  try{if(/\.json$/i.test(f.name)||/^\s*\{"songliste"/.test(t)){const j=JSON.parse(t);if(j.songliste){restore(j);return}l=fromJson(j)}else if(/\.html?$/i.test(f.name))l=fromHtml(t);else l=fromText(t)}catch(e){$('#impPrev').innerHTML='<p class="hint">Die Datei konnte nicht gelesen werden.</p>';return}
+  preview(l)};
+$('#impPrev').addEventListener('click',e=>{if(e.target.id!=='impGo')return;
+  const pick=[...document.querySelectorAll('#impPrev input:checked')].map(c=>pending[+c.dataset.i]);let t=Date.now();
+  for(const s of pick)st.songs.push({id:'s'+(t++).toString(36)+Math.random().toString(36).slice(2,5),title:s.title,artist:s.artist,style:s.style||'',year:s.year||'',url:/^https:\/\//.test(s.url)?s.url:'',cover:'',added:t});
+  close();save();render();autoCovers();toast(`${pick.length} Songs übernommen – Stilrichtung kannst du über ✎ ergänzen.`)});
+
+/* Export */
+const q=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
+const csv=()=>'Title,Artist,Album,Genre,Year,YouTube\n'+visible().map(s=>[s.title,s.artist,'',s.style,s.year,ytLink(s)].map(q).join(',')).join('\n');
+const txt=()=>visible().map(s=>s.artist+' - '+s.title).join('\n');
+const msg=t=>$('#expMsg').textContent=t;
+async function copy(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('Kopieren nicht erlaubt – bitte die Datei herunterladen.')}}
+$('#expBtn').onclick=()=>{msg(visible().length+' Songs werden exportiert.');open('#expDlg')};
+$('#cpTxt').onclick=()=>{if(window.Android)Android.shareText(txt());else copy(txt(),'Liste kopiert.')};
+$('#dlCsv').onclick=()=>{if(window.Android)Android.saveFile('meine-songliste.csv','text/csv','\ufeff'+csv());else copy(csv(),'CSV kopiert.')};
+$('#bkBtn').onclick=()=>{const t=JSON.stringify({songliste:1,songs:st.songs});if(window.Android)Android.saveFile('songliste-sicherung.json','application/json',t);else copy(t,'Sicherung kopiert.')};
+
+/* Cover (nur in der App) */
+const GEN={'Alternative':'Alternative','Rock':'Rock','Pop':'Pop','Hip-Hop/Rap':'Hip-Hop','Electronic':'Elektronisch','Dance':'Dance','Metal':'Metal','Hard Rock':'Hard Rock','R&B/Soul':'R&B','Soul':'Soul','Jazz':'Jazz','Blues':'Blues','Country':'Country','Reggae':'Reggae','Schlager':'Schlager','Classical':'Klassik','Soundtrack':'Soundtrack','Punk':'Punk','Folk':'Folk','Singer/Songwriter':'Singer/Songwriter'};
+let queue=[],busy=0,got=0,failed=0;
+function want(ids){for(const id of ids)if(!queue.includes(id))queue.push(id);pump()}
+function pump(){if(!window.Android)return;while(busy<3&&queue.length){const qid=queue.shift(),s=st.songs.find(x=>x.id===qid);if(!s)continue;busy++;Android.findCover(s.id,s.artist,s.title)}
+  const n=$('#coverNote');n.hidden=!(busy||queue.length);n.textContent=`Suche Cover … noch ${busy+queue.length}`}
+window.onCover=(id,r)=>{busy=Math.max(0,busy-1);const s=st.songs.find(x=>x.id===id);
+  if(s&&r&&r.cover&&/^data:image\/jpeg;base64,/.test(r.cover)){s.cover=r.cover;if(!s.style&&r.genre)s.style=GEN[r.genre]||String(r.genre);if(!s.year&&/^\d{4}$/.test(r.year||''))s.year=r.year;got++}else{failed++;if(s)s.noCover=true}
+  pump();
+  if(!busy&&!queue.length){save();render();toast(`${got} Cover gefunden${failed?`, ${failed} nicht`:''}.`);got=failed=0}
+  else{clearTimeout(window.onCover.t);window.onCover.t=setTimeout(()=>{save();render()},800)}};
+function autoCovers(){want(st.songs.filter(s=>!s.cover&&!s.noCover).map(s=>s.id))}
+$('#covBtn').onclick=()=>want(st.songs.filter(s=>!s.cover).map(s=>s.id));
+$('#reCov').onclick=()=>{const s=st.songs.find(x=>x.id===editId);if(!s)return;s.cover='';close();want([s.id])};
+function restore(j){const have=new Set(st.songs.map(s=>s.id));let n=0;for(const s of j.songs||[])if(s&&s.id&&s.title&&!have.has(s.id)){st.songs.push({id:String(s.id),title:String(s.title),artist:String(s.artist||''),style:String(s.style||''),year:String(s.year||''),url:/^https:\/\//.test(s.url||'')?s.url:'',cover:/^data:image\//.test(s.cover||'')?s.cover:'',added:+s.added||Date.now()});n++}
+  close();save();render();toast(`${n} Songs aus der Sicherung übernommen.`)}
+window.onBack=()=>{const o=document.querySelector('.dlg.on');if(o){close();return true}return false};
+$('#ver').textContent=window.Android?'Version '+Android.version()+' · ':'';
+
+/* Werkzeuge */
+['#q','#fStyle','#sort'].forEach(s=>$(s).addEventListener('input',render));
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{view=b.dataset.v;try{localStorage.setItem('songliste-view',view)}catch(e){}render()});
+render();
+}
+</script>
+</body>
+</html>

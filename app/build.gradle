@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+
+def vCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+
+android {
+    namespace 'de.sidmarween.songliste'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'de.sidmarween.songliste'
+        minSdk 24
+        targetSdk 34
+        versionCode vCode
+        versionName "1.0.${vCode}"
+    }
+    def ks = file('../keystore/songliste.jks')
+    signingConfigs {
+        release {
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv('KS_PASS')
+                keyAlias 'songliste'
+                keyPassword System.getenv('KS_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Ohne hinterlegten Schlüssel wird mit dem Debug-Schlüssel signiert
+            signingConfig ks.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
