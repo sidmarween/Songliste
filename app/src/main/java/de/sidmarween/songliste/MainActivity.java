@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if ("file".equals(u.getScheme())) return false;
+                if (openInNewPipe(u)) return true;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
                 catch (ActivityNotFoundException e) { toast("Keine App zum Öffnen gefunden"); }
                 return true;
@@ -103,6 +104,21 @@ public class MainActivity extends Activity {
             }
             pendingSave = null;
         }
+    }
+
+    private static final String[] PIPES = {"org.schabi.newpipe", "org.polymorphicshade.newpipe", "org.polymorphicshade.tubular"};
+
+    /** YouTube-Links zuerst in NewPipe (oder einem Ableger) öffnen. */
+    private boolean openInNewPipe(Uri u) {
+        String h = u.getHost() == null ? "" : u.getHost();
+        if (!(h.endsWith("youtube.com") || h.endsWith("youtu.be"))) return false;
+        for (String pkg : PIPES) {
+            Intent i = new Intent(Intent.ACTION_VIEW, u).setPackage(pkg);
+            if (i.resolveActivity(getPackageManager()) != null) {
+                try { startActivity(i); return true; } catch (Exception ignored) { }
+            }
+        }
+        return false;
     }
 
     private void toast(String t) { ui.post(() -> Toast.makeText(this, t, Toast.LENGTH_SHORT).show()); }
