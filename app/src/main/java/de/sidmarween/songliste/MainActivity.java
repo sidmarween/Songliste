@@ -181,6 +181,21 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void ytFind(String id, String query) {
+            pool.execute(() -> {
+                JSONObject out = new JSONObject();
+                try {
+                    String h = new String(get("https://www.youtube.com/results?search_query="
+                            + URLEncoder.encode(query, "UTF-8")), StandardCharsets.UTF_8);
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                            .compile("\"videoId\":\"([A-Za-z0-9_-]{11})\"").matcher(h);
+                    if (m.find()) out.put("vid", m.group(1));
+                } catch (Exception ignored) { }
+                js("onYtFind", id, out);
+            });
+        }
+
+        @JavascriptInterface
         public void saveFile(String name, String mime, String content) {
             pendingSave = content;
             ui.post(() -> {

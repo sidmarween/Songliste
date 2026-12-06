@@ -67,6 +67,17 @@ button{cursor:pointer}
 </nav>
 
 <style data-k>
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.chips small{opacity:.7;margin-left:4px}
+.yl{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.yl a{display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:0 16px;border-radius:12px;background:#e62117;color:#fff;font-weight:700;text-decoration:none}
+.scope{font-weight:700;font-size:15px;margin:0 0 6px}
+</style>
+<div class="chips" id="chips" role="group" aria-label="Genre wählen" data-k></div>
+<style data-k>
 main{padding:16px max(5vw,16px) 60px;max-width:1240px;margin:0 auto}
 .cov{aspect-ratio:1;border-radius:8px;overflow:hidden;position:relative;background:#222;flex:none}
 .cov svg,.cov img{width:100%;height:100%;display:block;object-fit:cover}
@@ -158,7 +169,8 @@ main{padding:16px max(5vw,16px) 60px;max-width:1240px;margin:0 auto}
 </div></div>
 
 <div class="dlg" id="expDlg" data-k><div class="box">
-  <h2>Export für Spotify</h2>
+  <h2>Exportieren</h2>
+  <p class="scope" id="scope"></p>
   <p class="hint">Spotify selbst nimmt keine Dateien an. Lade die CSV-Datei bei <b>TuneMyMusic</b> oder <b>Soundiiz</b> hoch (Quelle „Datei“, Ziel „Spotify“) – dort wird daraus eine Spotify-Playlist. Exportiert wird die aktuell gefilterte Liste.</p>
   <div class="foot">
     <button class="btn" type="button" id="dlCsv">CSV speichern</button>
@@ -166,6 +178,9 @@ main{padding:16px max(5vw,16px) 60px;max-width:1240px;margin:0 auto}
   </div>
   <p class="hint" id="expMsg"></p>
   <p class="hint"><a href="https://www.tunemymusic.com/de/transfer" style="color:var(--pink)">tunemymusic.com</a> · <a href="https://soundiiz.com" style="color:var(--pink)">soundiiz.com</a></p>
+  <h2 style="margin-top:24px">YouTube-Playlist</h2>
+  <p class="hint">Öffnet die Songs als Wiedergabeliste bei YouTube (höchstens 50 pro Liste). Dort kannst du sie in deinem Konto speichern.</p>
+  <div class="yl" id="ytLists"></div>
   <h2 style="margin-top:24px">Sicherung</h2>
   <p class="hint">Komplette Liste inklusive Cover als Datei sichern. Zurückholen über „Importieren“.</p>
   <div class="foot"><button class="btn" type="button" id="bkBtn">Sicherung speichern</button><button class="btn gh" type="button" data-close>Schließen</button></div>
@@ -215,6 +230,7 @@ function render(){
   $('#count').textContent=n?`${n} ${n===1?'Song':'Songs'} · ${styles.length} ${styles.length===1?'Stilrichtung':'Stilrichtungen'}`:'Noch leer';
   const miss=st.songs.filter(s=>!s.cover).length;$('#covBtn').hidden=!window.Android||!miss;$('#covBtn').textContent=`Cover holen (${miss})`;
   document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+  renderChips();
   const l=visible(),o=$('#out');
   if(!n){o.className='';o.innerHTML='<div class="empty"><b>Deine Liste ist leer</b>Füge Songs einzeln hinzu oder importiere deinen Facebook-Export.</div>';return}
   if(!l.length){o.className='';o.innerHTML='<div class="empty"><b>Nichts gefunden</b>Andere Suche oder anderer Stil?</div>';return}
@@ -327,9 +343,9 @@ const csv=()=>'Title,Artist,Album,Genre,Year,YouTube\n'+visible().map(s=>[s.titl
 const txt=()=>visible().map(s=>s.artist+' - '+s.title).join('\n');
 const msg=t=>$('#expMsg').textContent=t;
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('Kopieren nicht erlaubt – bitte die Datei herunterladen.')}}
-$('#expBtn').onclick=()=>{msg(visible().length+' Songs werden exportiert.');open('#expDlg')};
+$('#expBtn').onclick=()=>{msg('');fillExport();open('#expDlg')};
 $('#cpTxt').onclick=()=>{if(window.Android)Android.shareText(txt());else copy(txt(),'Liste kopiert.')};
-$('#dlCsv').onclick=()=>{if(window.Android)Android.saveFile('meine-songliste.csv','text/csv','\ufeff'+csv());else copy(csv(),'CSV kopiert.')};
+$('#dlCsv').onclick=()=>{if(window.Android)Android.saveFile(fileSlug()+'.csv','text/csv','\ufeff'+csv());else copy(csv(),'CSV kopiert.')};
 $('#bkBtn').onclick=()=>{const t=JSON.stringify({songliste:1,songs:st.songs});if(window.Android)Android.saveFile('songliste-sicherung.json','application/json',t);else copy(t,'Sicherung kopiert.')};
 
 /* Cover (nur in der App) */
@@ -340,9 +356,11 @@ function pump(){if(!window.Android)return;while(busy<3&&queue.length){const qid=
   const n=$('#coverNote');n.hidden=!(busy||queue.length);n.textContent=`Suche Cover … noch ${busy+queue.length}`}
 window.onCover=(id,r)=>{busy=Math.max(0,busy-1);const s=st.songs.find(x=>x.id===id);
   if(s&&r&&r.cover&&/^data:image\/jpeg;base64,/.test(r.cover)){s.cover=r.cover;if(!s.style&&r.genre)s.style=GEN[r.genre]||String(r.genre);if(!s.year&&/^\d{4}$/.test(r.year||''))s.year=r.year;got++}else{failed++;if(s)s.noCover=true}
+  if(s&&!s.url&&Android.ytFind)Android.ytFind(s.id,s.artist+' '+s.title);
   pump();
   if(!busy&&!queue.length){save();render();toast(`${got} Cover gefunden${failed?`, ${failed} nicht`:''}.`);got=failed=0}
   else{clearTimeout(window.onCover.t);window.onCover.t=setTimeout(()=>{save();render()},800)}};
+window.onYtFind=(id,r)=>{const s=st.songs.find(x=>x.id===id);if(s&&!s.url&&r&&/^[A-Za-z0-9_-]{11}$/.test(r.vid||'')){s.url='https://www.youtube.com/watch?v='+r.vid;save()}};
 function autoCovers(){want(st.songs.filter(s=>!s.cover&&!s.noCover).map(s=>s.id))}
 $('#covBtn').onclick=()=>want(st.songs.filter(s=>!s.cover).map(s=>s.id));
 $('#reCov').onclick=()=>{const s=st.songs.find(x=>x.id===editId);if(!s)return;s.cover='';close();want([s.id])};
@@ -350,6 +368,23 @@ function restore(j){const have=new Set(st.songs.map(s=>s.id));let n=0;for(const 
   close();save();render();toast(`${n} Songs aus der Sicherung übernommen.`)}
 window.onBack=()=>{const o=document.querySelector('.dlg.on');if(o){close();return true}return false};
 $('#ver').textContent=window.Android?'Version '+Android.version()+' · ':'';
+
+/* Genre-Chips, Export-Umfang, YouTube-Playlist */
+function renderChips(){
+  const c={};for(const s of st.songs)if(s.style)c[s.style]=(c[s.style]||0)+1;
+  const cur=$('#fStyle').value,list=Object.keys(c).sort((a,b)=>c[b]-c[a]||a.localeCompare(b,'de'));
+  $('#chips').innerHTML=`<button data-g="" aria-pressed="${!cur}">Alle<small>${st.songs.length}</small></button>`+list.map(g=>`<button data-g="${esc(g)}" aria-pressed="${g===cur}">${esc(g)}<small>${c[g]}</small></button>`).join('');
+}
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;$('#fStyle').value=b.dataset.g;render()});
+const vidOf=u=>{const m=String(u||'').match(/(?:[?&]v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);return m?m[1]:''};
+const scopeName=()=>{const g=$('#fStyle').value,q=$('#q').value.trim();return (g||'Alle Songs')+(q?` · Suche „${q}“`:'')};
+const fileSlug=()=>'songliste'+($('#fStyle').value?'-'+$('#fStyle').value.toLowerCase().replace(/[^a-z0-9äöüß]+/g,'-').replace(/^-|-$/g,''):'');
+function fillExport(){
+  const l=visible(),ids=l.map(s=>vidOf(s.url)).filter(Boolean),miss=l.length-ids.length;
+  $('#scope').textContent=`${scopeName()}: ${l.length} ${l.length===1?'Song':'Songs'}`;
+  let h='';for(let i=0;i<ids.length;i+=50){const part=ids.slice(i,i+50);h+=`<a href="https://www.youtube.com/watch_videos?video_ids=${part.join(',')}"><span>${ids.length>50?`Teil ${i/50+1} · `:''}Songs ${i+1}–${i+part.length}</span><span>▶</span></a>`}
+  $('#ytLists').innerHTML=(h||'<p class="hint">Keiner dieser Songs hat einen YouTube-Link.</p>')+(miss?`<p class="hint">${miss} ohne festen YouTube-Link ${miss===1?'fehlt':'fehlen'} in der Playlist.</p>`:'');
+}
 
 /* Werkzeuge */
 ['#q','#fStyle','#sort'].forEach(s=>$(s).addEventListener('input',render));
